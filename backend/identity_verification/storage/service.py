@@ -10,16 +10,29 @@ logger = logging.getLogger(__name__)
 MAX_FILE_SIZE = 5 * 1024 * 1024
 
 
-def evidence_key(attempt_id):
+EVIDENCE_KINDS = (
+    "front",
+    "back",
+    "face",
+)
 
+LEGACY_EVIDENCE_KIND = "document"
+
+
+def evidence_key(attempt_id, kind="document"):
     attempt_id = int(attempt_id)
 
     if attempt_id <= 0:
         raise ValueError("Invalid attempt ID")
 
+    allowed = (*EVIDENCE_KINDS, LEGACY_EVIDENCE_KIND)
+
+    if kind not in allowed:
+        raise ValueError("Invalid evidence kind")
+
     return (
         "evidence/v1/attempts/"
-        f"{attempt_id}/document.jpg"
+        f"{attempt_id}/{kind}.jpg"
     )
 
 

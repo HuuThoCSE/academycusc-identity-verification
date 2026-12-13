@@ -58,7 +58,7 @@ def review_page(request, attempt_id):
 
     return render(
         request,
-        "identity_verification/review.html",
+        "identity_verification/review_three_images.html",
         {
             "attempt": attempt,
             "message": message,

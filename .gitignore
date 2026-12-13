@@ -1,0 +1,175 @@
+# ========================================
+# Operating systems
+# ========================================
+
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ========================================
+# IDE and editors
+# ========================================
+
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.bak
+
+# ========================================
+# Node.js / NPM
+# ========================================
+
+node_modules/
+.npm/
+.npm-cache/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ========================================
+# Frontend build output
+# ========================================
+
+dist/
+build/
+out/
+.cache/
+.parcel-cache/
+.vite/
+.turbo/
+.eslintcache
+*.tsbuildinfo
+
+# ========================================
+# Python
+# ========================================
+
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+.eggs/
+wheels/
+
+# ========================================
+# Python virtual environments
+# ========================================
+
+.venv/
+venv/
+env/
+ENV/
+.python-version
+
+# ========================================
+# Python testing and linting
+# ========================================
+
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.hypothesis/
+.coverage
+.coverage.*
+coverage/
+htmlcov/
+coverage.xml
+
+# ========================================
+# Django runtime
+# ========================================
+
+db.sqlite3
+db.sqlite3-journal
+*.sqlite3
+staticfiles/
+media/
+media-private/
+
+# ========================================
+# Sensitive configuration
+# ========================================
+
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+.npmrc
+!.npmrc.example
+
+secrets/
+credentials/
+credentials.json
+*.secret
+*.pem
+*.key
+*.p12
+*.pfx
+
+deployment/idv-storage.json
+deployment/idv-storage.local.json
+deployment/*.local.json
+deployment/*.local.yaml
+
+# ========================================
+# Identity verification private data
+# ========================================
+
+uploads/
+private/
+private-media/
+verification-data/
+identity-documents/
+captured-images/
+selfies/
+attempts/
+
+# ========================================
+# Logs and temporary files
+# ========================================
+
+logs/
+*.log
+tmp/
+temp/
+*.tmp
+backups/
+
+# ========================================
+# Docker local configuration
+# ========================================
+
+docker-compose.override.yml
+compose.override.yaml
+.docker/
+
+# ========================================
+# Generated artifacts
+# ========================================
+
+*.whl
+*.tgz
+*.tar.gz
+*.zip
+
+# ========================================
+# Keep reproducible dependency manifests
+# ========================================
+
+!package.json
+!package-lock.json
+!pyproject.toml
+!requirements.txt
+!requirements-*.txt
+!tsconfig.json
+!eslint.config.mjs
+!openapi.yaml
+!README.md

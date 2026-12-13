@@ -1,22 +1,32 @@
 import logging
 
+from django.conf import settings
+from django.db import transaction
 from django.core.exceptions import ImproperlyConfigured
-
-from .storage.base import EvidenceStorageError
-
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.shortcuts import render
+from django.middleware.csrf import get_token
 from django.views.decorators.cache import never_cache
-from django.views.decorators.csrf import csrf_protect
-from django.views.decorators.http import require_GET, require_POST
 
-from .qr import (
-    decode_qr,
-    parse_document_qr,
-    prepare_document,
-    InvalidDocument,
+from django.views.decorators.csrf import (
+    csrf_protect,
+    ensure_csrf_cookie,
 )
+
+from django.views.decorators.http import (
+    require_GET,
+    require_POST,
+)
+
+from .documents import scan_document_images
+
+from .images import (
+    normalize_image,
+    InvalidImage,
+)
+
+from .qr import InvalidDocument
 
 from .services import (
     submit_verification,
@@ -24,19 +34,25 @@ from .services import (
     PendingAttemptExists,
 )
 
+from .storage.base import EvidenceStorageError
+
+
 logger = logging.getLogger(__name__)
 
+
+@never_cache
 @require_GET
 def health(request):
     return JsonResponse({
         "service": "identity-verification",
-        "version": "0.1.0",
+        "version": "0.2.0",
         "status": "ok",
     })
 
 
 @login_required
 @never_cache
+@ensure_csrf_cookie
 @require_GET
 def page(request):
     return render(
@@ -46,28 +62,12 @@ def page(request):
 
 
 @login_required
-@csrf_protect
 @never_cache
-@require_POST
-def scan(request):
-    upload = request.FILES.get("image")
-
-    if not upload:
-        return JsonResponse({
-            "error": "Chưa tải ảnh Căn cước."
-        }, status=400)
-
-    try:
-        result = parse_document_qr(decode_qr(upload))
-    except InvalidDocument as exc:
-        return JsonResponse({
-            "error": str(exc)
-        }, status=400)
-
+@ensure_csrf_cookie
+@require_GET
+def csrf(request):
     return JsonResponse({
-        "qr_decoded": True,
-        "identity_verified": False,
-        "document": result,
+        "csrf_token": get_token(request),
     })
 
 
@@ -75,58 +75,103 @@ def scan(request):
 @csrf_protect
 @never_cache
 @require_POST
-def submit(request):
-
-    upload = request.FILES.get("image")
-
-    if not upload:
+def scan(request):
+    if request.POST.get("consent") != "yes":
         return JsonResponse({
-            "error": "Chưa tải ảnh Căn cước."
+            "error": "Chưa xác nhận xử lý dữ liệu.",
         }, status=400)
+
+    try:
+        result = scan_document_images(
+            request.FILES.get("front_image"),
+            request.FILES.get("back_image"),
+        )
+
+    except (InvalidImage, InvalidDocument) as exc:
+        return JsonResponse({
+            "error": str(exc),
+        }, status=400)
+
+    return JsonResponse({
+        "qr_decoded": True,
+        "identity_verified": False,
+        "document": result["document"],
+        "qr_side": result["qr_side"],
+    })
+
+
+@transaction.non_atomic_requests
+@login_required
+@csrf_protect
+@never_cache
+@require_POST
+def submit(request):
+    if not getattr(
+        settings,
+        "IDENTITY_VERIFICATION_SUBMISSION_ENABLED",
+        False,
+    ):
+        return JsonResponse({
+            "error": "Chức năng gửi hồ sơ chưa được bật.",
+        }, status=503)
 
     if request.POST.get("consent") != "yes":
         return JsonResponse({
             "error": (
                 "Chưa xác nhận thông báo xử lý dữ liệu."
-            )
+            ),
         }, status=400)
 
     try:
+        result = scan_document_images(
+            request.FILES.get("front_image"),
+            request.FILES.get("back_image"),
+        )
 
-        result, evidence = prepare_document(upload)
+        face_data = normalize_image(
+            request.FILES.get("face_image")
+        )
+
+        images = {
+            "front": result["front_data"],
+            "back": result["back_data"],
+            "face": face_data,
+        }
+
+        if len(set(images.values())) != 3:
+            raise InvalidImage(
+                "Ba hình ảnh không được trùng nhau."
+            )
 
         attempt_id = submit_verification(
             request.user,
-            result["name"],
-            evidence,
+            result["document"]["name"],
+            images,
         )
 
-    except InvalidDocument as exc:
-
+    except (InvalidImage, InvalidDocument) as exc:
         return JsonResponse({
-            "error": str(exc)
+            "error": str(exc),
         }, status=400)
 
     except PendingAttemptExists as exc:
-
         return JsonResponse({
-            "error": str(exc)
+            "error": str(exc),
         }, status=409)
 
     except (
         EvidenceStorageError,
         ImproperlyConfigured,
     ):
-
-        logger.exception(
+        logger.error(
             "IDV_SUBMIT_STORAGE_FAILED"
         )
 
         return JsonResponse({
             "error": (
                 "Không thể lưu bằng chứng. "
-                "Vui lòng thử lại."
-            )
+                "Vui lòng liên hệ bộ phận hỗ trợ."
+            ),
         }, status=503)
 
     return JsonResponse({
@@ -138,6 +183,7 @@ def submit(request):
 
 @login_required
 @never_cache
+@ensure_csrf_cookie
 @require_GET
 def status(request):
     attempt = get_latest_attempt(request.user)

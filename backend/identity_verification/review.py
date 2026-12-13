@@ -16,7 +16,7 @@ from lms.djangoapps.verify_student.statuses import (
     VerificationAttemptStatus,
 )
 
-from .evidence import read_attempt_evidence
+from .evidence import verify_complete_evidence
 from .storage.base import EvidenceStorageError
 
 
@@ -71,7 +71,7 @@ def review_attempt(
         )
 
     try:
-        read_attempt_evidence(attempt.pk)
+        verify_complete_evidence(attempt.pk)
 
     except EvidenceStorageError as exc:
         raise InvalidReview(

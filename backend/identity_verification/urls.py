@@ -17,6 +17,11 @@ urlpatterns = [
         name="health",
     ),
     path(
+        "api/v1/csrf/",
+        views.csrf,
+        name="csrf",
+    ),
+    path(
         "api/v1/scan/",
         views.scan,
         name="scan",
@@ -35,6 +40,11 @@ urlpatterns = [
         "api/v1/review/<int:attempt_id>/evidence/",
         evidence_views.evidence_image,
         name="evidence",
+    ),
+    path(
+        "api/v1/review/<int:attempt_id>/evidence/<str:kind>/",
+        evidence_views.evidence_image,
+        name="evidence-kind",
     ),
     path(
         "review/<int:attempt_id>/",
