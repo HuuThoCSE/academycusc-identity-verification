@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>Duyệt xác thực danh tính</title>
+</head>
+
+<body>
+    <main>
+
+        <h1>Duyệt xác thực danh tính</h1>
+
+        <p>
+            <a href="{% url 'admin:verify_student_verificationattempt_changelist' %}">
+                Quay lại danh sách xác thực
+            </a>
+        </p>
+
+        {% if message %}
+            <p role="status">{{ message }}</p>
+        {% endif %}
+
+        {% if error %}
+            <p role="alert">{{ error }}</p>
+        {% endif %}
+
+        <dl>
+            <dt>Mã yêu cầu</dt>
+            <dd>{{ attempt.id }}</dd>
+
+            <dt>Học viên</dt>
+            <dd>{{ attempt.user.username }}</dd>
+
+            <dt>Họ tên đã ghi nhận</dt>
+            <dd>{{ attempt.name }}</dd>
+
+            <dt>Trạng thái</dt>
+            <dd>{{ attempt.status }}</dd>
+
+            <dt>Thời hạn xác thực</dt>
+            <dd>
+                {{ attempt.expiration_datetime|default:"Chưa có" }}
+            </dd>
+        </dl>
+
+        {% if attempt.status == "pending" %}
+
+            <p>
+                Chỉ phê duyệt sau khi đã đối chiếu
+                danh tính bằng quy trình phù hợp.
+                Đọc QR không phải là bằng chứng
+                xác thực danh tính.
+            </p>
+
+            <figure>
+                <img
+                    src="{% url 'identity_verification:evidence' attempt.id %}"
+                    alt="Ảnh bằng chứng xác thực"
+                    referrerpolicy="no-referrer"
+                    style="max-width: 100%; height: auto;"
+                >
+
+                <figcaption>
+                    Chỉ sử dụng cho mục đích đối chiếu danh tính.
+                    Không phê duyệt nếu không xem được bằng chứng.
+                </figcaption>
+            </figure>
+
+            <form method="post">
+
+                {% csrf_token %}
+
+                <p>
+                    <label for="verified_name">
+                        Họ tên đã đối chiếu
+                    </label>
+
+                    <input
+                        type="text"
+                        id="verified_name"
+                        name="verified_name"
+                        autocomplete="off"
+                    >
+                </p>
+
+                <p>
+                    <label>
+                        <input
+                            type="checkbox"
+                            name="confirmed"
+                            value="yes"
+                            required
+                        >
+
+                        Tôi đã thực hiện đối chiếu
+                        và xác nhận kết quả xử lý.
+                    </label>
+                </p>
+
+                <button
+                    type="submit"
+                    name="decision"
+                    value="approve"
+                >
+                    Phê duyệt
+                </button>
+
+                <button
+                    type="submit"
+                    name="decision"
+                    value="deny"
+                >
+                    Từ chối
+                </button>
+
+            </form>
+
+        {% else %}
+
+            <p>Yêu cầu này không còn chờ duyệt.</p>
+
+        {% endif %}
+
+    </main>
+</body>
+</html>

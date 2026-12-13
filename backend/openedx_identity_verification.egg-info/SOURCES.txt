@@ -1,0 +1,13 @@
+pyproject.toml
+identity_verification/__init__.py
+identity_verification/apps.py
+identity_verification/qr.py
+identity_verification/services.py
+identity_verification/urls.py
+identity_verification/views.py
+openedx_identity_verification.egg-info/PKG-INFO
+openedx_identity_verification.egg-info/SOURCES.txt
+openedx_identity_verification.egg-info/dependency_links.txt
+openedx_identity_verification.egg-info/entry_points.txt
+openedx_identity_verification.egg-info/requires.txt
+openedx_identity_verification.egg-info/top_level.txt

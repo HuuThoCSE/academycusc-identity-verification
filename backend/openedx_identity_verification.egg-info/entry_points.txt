@@ -1,0 +1,2 @@
+[lms.djangoapp]
+identity_verification = identity_verification.apps:IdentityVerificationConfig

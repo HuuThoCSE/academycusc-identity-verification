@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openedx-identity-verification"
+version = "0.1.0"
+description = "Identity verification extension for Open edX"
+requires-python = ">=3.12"
+
+dependencies = [
+    "opencv-python-headless==4.11.0.86",
+    "numpy>=1.26,<2",
+    "Pillow",
+    "boto3==1.42.97",
+]
+
+[project.entry-points."lms.djangoapp"]
+identity_verification = "identity_verification.apps:IdentityVerificationConfig"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["identity_verification*"]
+
+[tool.setuptools.package-data]
+identity_verification = ["templates/**/*.html"]
