@@ -83,7 +83,7 @@ Không sao chép mã nguồn nghiệp vụ trực tiếp vào mã nguồn lõi O
 mkdir -p "$HOME/src/openedx"
 
 git clone \
-  https://github.com/HuuThoCSE/identity-verification-repo.git \
+  https://github.com/HuuThoCSE/academycusc-identity-verification.git \
   "$HOME/src/openedx/identity-verification"
 
 cd "$HOME/src/openedx/identity-verification"
