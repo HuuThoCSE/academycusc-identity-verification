@@ -1,8 +1,0 @@
-Metadata-Version: 2.4
-Name: openedx-identity-verification
-Version: 0.1.0
-Summary: Identity verification extension for Open edX
-Requires-Python: >=3.12
-Requires-Dist: opencv-python-headless==4.11.0.86
-Requires-Dist: numpy<2,>=1.26
-Requires-Dist: Pillow

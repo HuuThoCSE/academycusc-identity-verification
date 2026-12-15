@@ -1,3 +1,4 @@
+
 # ========================================
 # Operating systems
 # ========================================
@@ -5,6 +6,9 @@
 .DS_Store
 Thumbs.db
 Desktop.ini
+._*
+.Spotlight-V100
+.Trashes
 
 # ========================================
 # IDE and editors
@@ -12,10 +16,13 @@ Desktop.ini
 
 .vscode/
 .idea/
+.history/
 *.swp
 *.swo
 *~
 *.bak
+*.orig
+*.rej
 
 # ========================================
 # Node.js / NPM
@@ -24,6 +31,7 @@ Desktop.ini
 node_modules/
 .npm/
 .npm-cache/
+.node_repl_history
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -41,7 +49,20 @@ out/
 .vite/
 .turbo/
 .eslintcache
+.stylelintcache
 *.tsbuildinfo
+storybook-static/
+
+# ========================================
+# Frontend testing
+# ========================================
+
+playwright-report/
+playwright/.cache/
+playwright/.auth/
+test-results/
+blob-report/
+.nyc_output/
 
 # ========================================
 # Python
@@ -55,6 +76,9 @@ __pycache__/
 *.egg-info/
 .eggs/
 wheels/
+pip-wheel-metadata/
+pip-log.txt
+pip-delete-this-directory.txt
 
 # ========================================
 # Python virtual environments
@@ -64,7 +88,6 @@ wheels/
 venv/
 env/
 ENV/
-.python-version
 
 # ========================================
 # Python testing and linting
@@ -81,6 +104,8 @@ ENV/
 coverage/
 htmlcov/
 coverage.xml
+junit.xml
+test_root/
 
 # ========================================
 # Django runtime
@@ -89,9 +114,20 @@ coverage.xml
 db.sqlite3
 db.sqlite3-journal
 *.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
 staticfiles/
-media/
-media-private/
+
+/media/
+/media-private/
+
+# ========================================
+# Open edX / Tutor
+# ========================================
+
+.tutor/
+/tutor-env/
+/tutor-data/
 
 # ========================================
 # Sensitive configuration
@@ -102,35 +138,54 @@ media-private/
 !.env.example
 !.env.*.example
 
-.npmrc
-!.npmrc.example
+.envrc
+!.envrc.example
+
+.npmrc.local
+.npmrc.private
+.netrc
+.pypirc
 
 secrets/
 credentials/
 credentials.json
+
 *.secret
 *.pem
 *.key
 *.p12
 *.pfx
+*.jks
+*.keystore
+
+# ========================================
+# Deployment local configuration
+# ========================================
 
 deployment/idv-storage.json
 deployment/idv-storage.local.json
 deployment/*.local.json
 deployment/*.local.yaml
+deployment/*.local.yml
+
+config/*.local.json
+config/*.local.yaml
+config/*.local.yml
+config/*.local.toml
 
 # ========================================
 # Identity verification private data
 # ========================================
 
-uploads/
-private/
-private-media/
-verification-data/
-identity-documents/
-captured-images/
-selfies/
-attempts/
+/uploads/
+/private/
+/private-media/
+/verification-data/
+/identity-documents/
+/captured-images/
+/selfies/
+/attempts/
+/runtime-data/
 
 # ========================================
 # Logs and temporary files
@@ -141,13 +196,17 @@ logs/
 tmp/
 temp/
 *.tmp
-backups/
+/backups/
+*.pid
+*.sock
 
 # ========================================
 # Docker local configuration
 # ========================================
 
 docker-compose.override.yml
+docker-compose.override.yaml
+compose.override.yml
 compose.override.yaml
 .docker/
 
@@ -159,9 +218,10 @@ compose.override.yaml
 *.tgz
 *.tar.gz
 *.zip
+*.prof
 
 # ========================================
-# Keep reproducible dependency manifests
+# Reproducible dependency manifests
 # ========================================
 
 !package.json
@@ -170,6 +230,46 @@ compose.override.yaml
 !requirements.txt
 !requirements-*.txt
 !tsconfig.json
+!tsconfig.*.json
 !eslint.config.mjs
+!.nvmrc
+!.python-version
+!.npmrc.example
+
+# ========================================
+# Architecture and deployment
+# ========================================
+
+!extension.yaml
 !openapi.yaml
+!openapi.yml
+!install.sh
+!uninstall.sh
+!verify.sh
+!Dockerfile
+!Makefile
 !README.md
+!LICENSE
+!.editorconfig
+!.github/workflows/*.yml
+!.github/workflows/*.yaml
+
+
+# ========================================
+# Additional caches and local environments
+# ========================================
+
+.direnv/
+.pyright/
+.npmrc.local
+*.egg-link
+*.pyo
+*.sqlite3-journal
+
+# ========================================
+# Build and test artifacts
+# ========================================
+
+reports/
+artifacts/
+.hatch/
