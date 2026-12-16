@@ -16,6 +16,7 @@ from lms.djangoapps.verify_student.statuses import (
     VerificationAttemptStatus,
 )
 
+from .models import VerificationReview
 from .evidence import verify_complete_evidence
 from .storage.base import EvidenceStorageError
 
@@ -42,6 +43,7 @@ def review_attempt(
     decision,
     confirmed=False,
     verified_name=None,
+    rejection_reason=None,
 ):
     if not can_review(reviewer):
         raise PermissionDenied()
@@ -50,6 +52,22 @@ def review_attempt(
         raise InvalidReview(
             "Chưa xác nhận kết quả đối chiếu."
         )
+
+
+    rejection_reason = (rejection_reason or "").strip()
+
+    if decision == "deny" and not rejection_reason:
+        raise InvalidReview(
+            "Vui lòng nhập lý do từ chối."
+        )
+
+    if len(rejection_reason) > 1000:
+        raise InvalidReview(
+            "Lý do từ chối không được vượt quá 1000 ký tự."
+        )
+
+    if decision == "approve":
+        rejection_reason = ""
 
     if decision not in {"approve", "deny"}:
         raise InvalidReview(
@@ -109,6 +127,15 @@ def review_attempt(
         name=verified_name,
         status=status,
         expiration_datetime=expiration,
+    )
+
+    VerificationReview.objects.update_or_create(
+        attempt=attempt,
+        defaults={
+            "reviewer": reviewer,
+            "reviewed_at": timezone.now(),
+            "rejection_reason": rejection_reason,
+        },
     )
 
     attempt.refresh_from_db()

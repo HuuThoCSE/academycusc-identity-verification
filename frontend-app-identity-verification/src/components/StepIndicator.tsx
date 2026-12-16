@@ -1,7 +1,7 @@
 const STEPS = [
   'Giấy tờ',
   'Khuôn mặt',
-  'Kiểm tra',
+  'Xác thực',
   'Hoàn tất',
 ];
 

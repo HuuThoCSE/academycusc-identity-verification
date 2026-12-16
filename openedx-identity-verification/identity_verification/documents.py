@@ -70,3 +70,28 @@ def scan_document_images(front_upload, back_upload):
         "document": document,
         "qr_side": side,
     }
+
+
+def scan_single_document(upload):
+    data = normalize_image(upload)
+
+    try:
+        payload = decode_image_bytes(data)
+
+    except InvalidDocument as exc:
+        if str(exc) == "Không tìm thấy mã QR.":
+            return {
+                "qr_decoded": False,
+                "identity_verified": False,
+                "document": None,
+            }
+
+        raise
+
+    document = parse_document_qr(payload)
+
+    return {
+        "qr_decoded": True,
+        "identity_verified": False,
+        "document": document,
+    }

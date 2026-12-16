@@ -1,11 +1,36 @@
 .idv-page {
-  --idv-primary: #2563eb;
-  --idv-primary-hover: #1d4ed8;
-  --idv-background: #f8fafc;
-  --idv-surface: #ffffff;
-  --idv-text: #0f172a;
-  --idv-muted: #64748b;
-  --idv-border: #e2e8f0;
+  /* Open edX / Paragon Theme Integration */
+
+  --idv-primary: var(--pgn-color-primary-base, #2563eb);
+  --idv-primary-hover: var(--pgn-color-action-default-primary-base, var(--idv-primary));
+
+  --idv-background: var(--pgn-color-body-bg, #f8fafc);
+  --idv-surface: var(--pgn-color-card-bg-base, #ffffff);
+
+  --idv-text: var(--pgn-color-text-base, #0f172a);
+  --idv-muted: color-mix(in srgb, var(--idv-text) 70%, var(--idv-surface));
+  --idv-border: var(--pgn-color-border, color-mix(in srgb, var(--idv-text) 20%, var(--idv-surface)));
+
+  --idv-success: var(--pgn-color-success-base, #059669);
+  --idv-warning: var(--pgn-color-warning-base, #d97706);
+  --idv-danger: var(--pgn-color-danger-base, #dc2626);
+  --idv-info: var(--pgn-color-info-base, var(--idv-primary));
+
+  --idv-on-primary: var(--pgn-color-btn-text-primary, #ffffff);
+
+  --idv-surface-muted: color-mix(in srgb, var(--idv-text) 5%, var(--idv-surface));
+  --idv-primary-soft: color-mix(in srgb, var(--idv-primary) 10%, var(--idv-surface));
+  --idv-primary-tint: color-mix(in srgb, var(--idv-primary) 30%, var(--idv-surface));
+
+  --idv-success-soft: color-mix(in srgb, var(--idv-success) 12%, var(--idv-surface));
+  --idv-danger-soft: color-mix(in srgb, var(--idv-danger) 10%, var(--idv-surface));
+  --idv-danger-border: color-mix(in srgb, var(--idv-danger) 35%, var(--idv-surface));
+
+  --idv-success-text: color-mix(in srgb, var(--idv-success) 65%, var(--idv-text));
+  --idv-danger-text: color-mix(in srgb, var(--idv-danger) 65%, var(--idv-text));
+  --idv-info-text: color-mix(in srgb, var(--idv-primary) 65%, var(--idv-text));
+
+  --idv-focus: var(--idv-primary);
   --idv-radius: 12px;
 
   min-height: 70vh;
@@ -71,24 +96,24 @@
   height: 12px;
   margin-top: 6px;
   border-radius: 50%;
-  background: #94a3b8;
+  background: var(--idv-muted);
   flex-shrink: 0;
 }
 
 .idv-status--success .idv-status-indicator {
-  background: #059669;
+  background: var(--idv-success);
 }
 
 .idv-status--warning .idv-status-indicator {
-  background: #d97706;
+  background: var(--idv-warning);
 }
 
 .idv-status--info .idv-status-indicator {
-  background: #2563eb;
+  background: var(--idv-primary);
 }
 
 .idv-status--danger .idv-status-indicator {
-  background: #dc2626;
+  background: var(--idv-danger);
 }
 
 .idv-steps {
@@ -116,7 +141,7 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: #f1f5f9;
+  background: var(--idv-surface-muted);
   font-weight: 600;
 }
 
@@ -127,12 +152,12 @@
 
 .idv-step.is-active .idv-step-number {
   background: var(--idv-primary);
-  color: #fff;
+  color: var(--idv-on-primary);
 }
 
 .idv-step.is-completed .idv-step-number {
-  background: #ecfdf5;
-  color: #047857;
+  background: var(--idv-success-soft);
+  color: var(--idv-success-text);
 }
 
 .idv-upload {
@@ -143,8 +168,8 @@
   padding: 36px 20px;
   margin-top: 24px;
   text-align: center;
-  background: #fcfdff;
-  border: 1.5px dashed #cbd5e1;
+  background: var(--idv-surface-muted);
+  border: 1.5px dashed var(--idv-border);
   border-radius: var(--idv-radius);
   transition: border-color 180ms ease;
 }
@@ -166,7 +191,7 @@
   height: 56px;
   border-radius: 14px;
   color: var(--idv-primary);
-  background: #eff6ff;
+  background: var(--idv-primary-soft);
   font-weight: 700;
 }
 
@@ -185,7 +210,7 @@
 }
 
 .idv-file-input::file-selector-button {
-  background: #eff6ff;
+  background: var(--idv-primary-soft);
   color: var(--idv-primary-hover);
   padding: 10px 14px;
   margin-right: 10px;
@@ -208,7 +233,7 @@
 
 .idv-button-primary {
   background: var(--idv-primary);
-  color: #fff;
+  color: var(--idv-on-primary);
 }
 
 .idv-button-primary:hover {
@@ -216,9 +241,9 @@
 }
 
 .idv-button-secondary {
-  color: #334155;
-  background: #fff;
-  border-color: #cbd5e1;
+  color: var(--idv-text);
+  background: var(--idv-surface);
+  border-color: var(--idv-border);
 }
 
 .idv-button:disabled {
@@ -228,7 +253,7 @@
 
 .idv-button:focus-visible,
 .idv-file-input:focus-visible {
-  outline: 3px solid #93c5fd;
+  outline: 3px solid var(--idv-focus);
   outline-offset: 3px;
 }
 
@@ -248,7 +273,7 @@
 }
 
 .idv-document-grid > div {
-  background: #f8fafc;
+  background: var(--idv-background);
   border-radius: 8px;
   padding: 16px;
 }
@@ -268,9 +293,9 @@
 
 .idv-notice {
   padding: 14px 16px;
-  background: #eff6ff;
+  background: var(--idv-primary-soft);
   border-radius: 8px;
-  color: #1e40af;
+  color: var(--idv-info-text);
   font-size: 14px;
 }
 
@@ -284,10 +309,10 @@
 
 .idv-error {
   padding: 14px 16px;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
+  background: var(--idv-danger-soft);
+  border: 1px solid var(--idv-danger-border);
   border-radius: 8px;
-  color: #991b1b;
+  color: var(--idv-danger-text);
   font-size: 14px;
 }
 

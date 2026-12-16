@@ -1,138 +1,153 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  useId,
+import { useEffect, useRef, useState } from 'react';
+
+import type {
+  ChangeEvent,
+  DragEvent,
 } from 'react';
 
-interface Props {
+interface DocumentUploadProps {
+  title: string;
   file: File | null;
   disabled?: boolean;
-  title?: string;
-  onChange: (file: File | null) => void;
+  onChange: (file: File) => void;
 }
 
 export default function DocumentUpload({
+  title,
   file,
   disabled = false,
-  title = 'Tải ảnh Căn cước',
   onChange,
-}: Props) {
-  const inputId = useId();
-  const previewRef = useRef<HTMLImageElement>(null);
-  const [error, setError] = useState('');
+}: DocumentUploadProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
-    const image = previewRef.current;
-
-    if (!image || !file) {
+    if (!file) {
+      setPreviewUrl('');
       return;
     }
 
     const url = URL.createObjectURL(file);
 
-    image.src = url;
+    setPreviewUrl(url);
 
-    return () => {
-      image.removeAttribute('src');
-      URL.revokeObjectURL(url);
-    };
+    return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  function selectFile(candidate?: File) {
-    if (!candidate || disabled) {
+  const selectFile = () => {
+    if (!disabled) {
+      inputRef.current?.click();
+    }
+  };
+
+  const handleChange = (
+    event: ChangeEvent<HTMLInputElement>,
+  ) => {
+    const selected = event.target.files?.[0];
+
+    if (selected && !disabled) {
+      onChange(selected);
+    }
+
+    event.target.value = '';
+  };
+
+  const handleDragOver = (
+    event: DragEvent<HTMLButtonElement>,
+  ) => {
+    event.preventDefault();
+
+    if (!disabled) {
+      event.dataTransfer.dropEffect = 'copy';
+      setDragging(true);
+    }
+  };
+
+  const handleDrop = (
+    event: DragEvent<HTMLButtonElement>,
+  ) => {
+    event.preventDefault();
+    setDragging(false);
+
+    if (disabled) {
       return;
     }
 
-    setError('');
+    const selected = event.dataTransfer.files[0];
 
-    if (!['image/jpeg', 'image/png'].includes(candidate.type)) {
-      setError('Chỉ hỗ trợ ảnh JPG và PNG.');
-      return;
+    if (selected) {
+      onChange(selected);
     }
-
-    if (
-      candidate.size === 0 ||
-      candidate.size > 5 * 1024 * 1024
-    ) {
-      setError('Dung lượng ảnh không hợp lệ.');
-      return;
-    }
-
-    onChange(candidate);
-  }
+  };
 
   return (
-    <div className="idv-document-upload">
-      <div
-        className="idv-upload"
-        onDragOver={event => event.preventDefault()}
-        onDrop={event => {
-          event.preventDefault();
-          selectFile(event.dataTransfer.files[0]);
-        }}
+    <div className="idv-upload-container">
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/jpeg,image/png"
+        className="idv-upload-input-hidden"
+        disabled={disabled}
+        onChange={handleChange}
+        tabIndex={-1}
+      />
+
+      <button
+        type="button"
+        className={[
+          'idv-upload',
+          'idv-dropzone',
+          dragging ? 'is-dragging' : '',
+          file ? 'has-file' : '',
+        ].filter(Boolean).join(' ')}
+        disabled={disabled}
+        aria-label={title}
+        onClick={selectFile}
+        onDragOver={handleDragOver}
+        onDragLeave={() => setDragging(false)}
+        onDrop={handleDrop}
       >
-        {file ? (
+        {file && previewUrl ? (
           <img
-            ref={previewRef}
-            className="idv-preview"
+            src={previewUrl}
             alt={title}
+            className="idv-preview"
           />
         ) : (
-          <div
-            className="idv-upload-icon"
-            aria-hidden="true"
-          >
-            ID
-          </div>
+          <>
+            <svg
+              className="idv-dropzone-icon"
+              width="28"
+              height="28"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 16V4" />
+              <path d="m7 9 5-5 5 5" />
+              <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+            </svg>
+
+            <span className="idv-dropzone-title">
+              Chọn ảnh hoặc kéo thả
+            </span>
+
+            <span className="idv-dropzone-subtitle">
+              {title}
+            </span>
+
+            <span className="idv-dropzone-hint">
+              JPG, PNG · Tối đa 5 MB
+            </span>
+          </>
         )}
-
-        <strong>
-          {file ? 'Đã chọn hình ảnh' : title}
-        </strong>
-
-        <p>
-          Kéo thả hoặc chọn ảnh từ thiết bị.
-        </p>
-
-        <label htmlFor={inputId}>
-          Chọn hình ảnh
-        </label>
-
-        <input
-          id={inputId}
-          type="file"
-          className="idv-file-input"
-          accept="image/jpeg,image/png"
-          disabled={disabled}
-          onChange={event => {
-            selectFile(event.target.files?.[0]);
-            event.target.value = '';
-          }}
-        />
-
-        {file && (
-          <button
-            type="button"
-            className="idv-button idv-button-secondary"
-            disabled={disabled}
-            onClick={() => {
-              setError('');
-              onChange(null);
-            }}
-          >
-            Xóa ảnh
-          </button>
-        )}
-
-        <small>JPG, PNG · Tối đa 5 MB</small>
-      </div>
-
-      {error && (
-        <p role="alert" className="idv-error">
-          {error}
-        </p>
-      )}
+      </button>
     </div>
   );
 }

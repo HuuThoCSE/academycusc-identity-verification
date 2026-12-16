@@ -1,4 +1,5 @@
 import '../styles/camera.css';
+
 import {
   useEffect,
   useRef,
@@ -11,6 +12,8 @@ interface Props {
   onCancel: () => void;
 }
 
+const COUNTDOWN_SECONDS = 3;
+
 export default function CameraCapture({
   facingMode = 'user',
   onCapture,
@@ -19,12 +22,25 @@ export default function CameraCapture({
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
+  const timerRef = useRef<number | null>(null);
+  const activeRef = useRef(false);
+  const busyRef = useRef(false);
+
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const [capturing, setCapturing] = useState(false);
+  const [countdown, setCountdown] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
+
+    activeRef.current = true;
+    busyRef.current = false;
+
+    setReady(false);
+    setError('');
+    setCountdown(null);
+    setCapturing(false);
 
     async function startCamera() {
       try {
@@ -71,6 +87,13 @@ export default function CameraCapture({
 
     return () => {
       active = false;
+      activeRef.current = false;
+      busyRef.current = false;
+
+      if (timerRef.current !== null) {
+        window.clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
 
       streamRef.current?.getTracks().forEach(
         track => track.stop(),
@@ -82,13 +105,20 @@ export default function CameraCapture({
 
   function capture() {
     const video = videoRef.current;
+    const currentStream = streamRef.current;
+
+    setCountdown(null);
 
     if (
+      !activeRef.current ||
       !video ||
+      !currentStream ||
+      video.readyState < 2 ||
       !video.videoWidth ||
-      !video.videoHeight ||
-      capturing
+      !video.videoHeight
     ) {
+      busyRef.current = false;
+      setError('Camera chưa sẵn sàng.');
       return;
     }
 
@@ -113,45 +143,115 @@ export default function CameraCapture({
     const context = canvas.getContext('2d');
 
     if (!context) {
+      busyRef.current = false;
       setError('Không thể xử lý hình ảnh.');
       return;
     }
 
     setCapturing(true);
 
-    context.drawImage(
-      video,
-      0,
-      0,
-      canvas.width,
-      canvas.height,
-    );
+    try {
+      context.drawImage(
+        video,
+        0,
+        0,
+        canvas.width,
+        canvas.height,
+      );
 
-    canvas.toBlob(
-      blob => {
-        setCapturing(false);
+      canvas.toBlob(
+        blob => {
+          if (
+            !activeRef.current ||
+            streamRef.current !== currentStream
+          ) {
+            return;
+          }
 
-        if (!blob) {
-          setError('Không thể tạo ảnh.');
-          return;
+          busyRef.current = false;
+          setCapturing(false);
+
+          if (!blob) {
+            setError('Không thể tạo ảnh.');
+            return;
+          }
+
+          if (blob.size > 5 * 1024 * 1024) {
+            setError('Ảnh vượt quá 5 MB.');
+            return;
+          }
+
+          const file = new File(
+            [blob],
+            'capture.jpg',
+            { type: 'image/jpeg' },
+          );
+
+          onCapture(file);
+        },
+        'image/jpeg',
+        0.9,
+      );
+    } catch {
+      busyRef.current = false;
+      setCapturing(false);
+      setError('Không thể chụp ảnh. Vui lòng thử lại.');
+    }
+  }
+
+  function startCountdown() {
+    if (
+      !ready ||
+      busyRef.current ||
+      !activeRef.current
+    ) {
+      return;
+    }
+
+    busyRef.current = true;
+
+    setError('');
+    setCountdown(COUNTDOWN_SECONDS);
+
+    const deadline =
+      performance.now() + COUNTDOWN_SECONDS * 1000;
+
+    timerRef.current = window.setInterval(() => {
+      const remaining = Math.ceil(
+        (deadline - performance.now()) / 1000,
+      );
+
+      if (remaining <= 0) {
+        if (timerRef.current !== null) {
+          window.clearInterval(timerRef.current);
+          timerRef.current = null;
         }
 
-        if (blob.size > 5 * 1024 * 1024) {
-          setError('Ảnh vượt quá 5 MB.');
-          return;
-        }
+        capture();
+        return;
+      }
 
-        const file = new File(
-          [blob],
-          'capture.jpg',
-          { type: 'image/jpeg' },
-        );
+      setCountdown(remaining);
+    }, 100);
+  }
 
-        onCapture(file);
-      },
-      'image/jpeg',
-      0.9,
+  function cancelCamera() {
+    activeRef.current = false;
+    busyRef.current = false;
+
+    if (timerRef.current !== null) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+
+    setCountdown(null);
+    setCapturing(false);
+
+    streamRef.current?.getTracks().forEach(
+      track => track.stop(),
     );
+
+    onCancel();
   }
 
   return (
@@ -162,7 +262,7 @@ export default function CameraCapture({
           autoPlay
           muted
           playsInline
-          onLoadedMetadata={() => setReady(true)}
+          onCanPlay={() => setReady(true)}
         />
 
         <div
@@ -173,6 +273,25 @@ export default function CameraCapture({
           }
           aria-hidden="true"
         />
+
+        {countdown !== null && (
+          <div
+            className="idv-camera-countdown"
+            role="status"
+            aria-live="polite"
+          >
+            <span
+              key={countdown}
+              className="idv-camera-countdown-number"
+            >
+              {countdown}
+            </span>
+
+            <span className="idv-camera-countdown-text">
+              Giữ nguyên tư thế
+            </span>
+          </div>
+        )}
       </div>
 
       <p className="idv-muted">
@@ -191,7 +310,7 @@ export default function CameraCapture({
         <button
           type="button"
           className="idv-button idv-button-secondary"
-          onClick={onCancel}
+          onClick={cancelCamera}
         >
           Hủy
         </button>
@@ -199,10 +318,18 @@ export default function CameraCapture({
         <button
           type="button"
           className="idv-button idv-button-primary"
-          disabled={!ready || capturing}
-          onClick={capture}
+          disabled={
+            !ready ||
+            capturing ||
+            countdown !== null
+          }
+          onClick={startCountdown}
         >
-          {capturing ? 'Đang chụp...' : 'Chụp ảnh'}
+          {countdown !== null
+            ? `Chụp sau ${countdown}s`
+            : capturing
+              ? 'Đang chụp...'
+              : 'Chụp ảnh'}
         </button>
       </div>
     </section>

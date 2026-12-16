@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport"
           content="width=device-width, initial-scale=1">
-    <meta name="referrer" content="no-referrer">
+    <meta name="referrer" content="same-origin">
 
     <title>Xét duyệt danh tính</title>
 
@@ -279,7 +279,34 @@
 
                 </div>
 
-            </form>
+            
+    <div class="idv-rejection-field"
+         style="margin: 20px 0;">
+
+        <label for="rejection_reason"
+               style="display:block; font-weight:600;">
+
+            Lý do từ chối
+        </label>
+
+        <p style="font-size:13px;">
+            Bắt buộc nhập nếu chọn từ chối hồ sơ.
+            Nội dung này sẽ được gửi lại cho học viên.
+        </p>
+
+        <textarea
+            id="rejection_reason"
+            name="rejection_reason"
+            rows="4"
+            maxlength="1000"
+            placeholder="Nhập lý do từ chối hồ sơ..."
+            style="width:100%; box-sizing:border-box;
+                   padding:12px; border:1px solid #ccc;
+                   border-radius:8px;"
+        >{{ rejection_reason|default_if_none:"" }}</textarea>
+
+    </div>
+</form>
         </section>
 
     {% endif %}

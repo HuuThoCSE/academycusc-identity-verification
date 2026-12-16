@@ -2,10 +2,22 @@ from django.urls import path
 
 from . import views
 from . import review_views
+from . import review_detail_api
+from . import review_api
 from . import evidence_views
 
 
 urlpatterns = [
+    path(
+        "api/v1/reviews/<int:attempt_id>/",
+        review_detail_api.review_detail,
+        name="review-detail",
+    ),
+    path(
+        "api/v1/reviews/",
+        review_api.review_queue,
+        name="review-queue",
+    ),
     path(
         "",
         views.page,

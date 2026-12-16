@@ -1,3 +1,8 @@
+import logging
+
+from .storage.base import EvidenceStorageError
+from .storage.service import evidence_key
+
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
@@ -109,11 +114,42 @@ def submit_verification(user, name, evidence):
         name,
     )
 
-    save_attempt_evidence(
-        attempt_id,
-        evidence,
-        service=storage,
-    )
+    # Failed submission recovery
+    try:
+        save_attempt_evidence(
+            attempt_id,
+            evidence,
+            service=storage,
+        )
+
+    except EvidenceStorageError:
+        logger = logging.getLogger(__name__)
+
+        try:
+            with transaction.atomic():
+                attempt = (
+                    VerificationAttempt.objects
+                    .select_for_update()
+                    .get(
+                        pk=attempt_id,
+                        user=user,
+                        status=VerificationAttemptStatus.CREATED,
+                    )
+                )
+
+                for kind in EVIDENCE_KINDS:
+                    key = evidence_key(attempt_id, kind)
+                    storage.delete(key)
+
+                attempt.delete()
+
+        except Exception:
+            logger.exception(
+                "IDV_SUBMISSION_RECOVERY_FAILED attempt=%s",
+                attempt_id,
+            )
+
+        raise
 
     mark_attempt_pending(
         attempt_id,

@@ -20,6 +20,7 @@ from django.views.decorators.http import (
 )
 
 from .documents import scan_document_images
+from .documents import scan_single_document
 
 from .images import (
     normalize_image,
@@ -76,10 +77,21 @@ def csrf(request):
 @never_cache
 @require_POST
 def scan(request):
-    if request.POST.get("consent") != "yes":
-        return JsonResponse({
-            "error": "Chưa xác nhận xử lý dữ liệu.",
-        }, status=400)
+    if request.POST.get("mode") == "single":
+
+        try:
+            result = scan_single_document(
+                request.FILES.get("image")
+            )
+
+        except (InvalidImage, InvalidDocument) as exc:
+            return JsonResponse({
+                "error": str(exc),
+            }, status=400)
+
+        return JsonResponse(result)
+
+
 
     try:
         result = scan_document_images(
@@ -186,22 +198,83 @@ def submit(request):
 @ensure_csrf_cookie
 @require_GET
 def status(request):
-    attempt = get_latest_attempt(request.user)
+    from django.utils import timezone
+    from django.db.models import Q
 
-    if not attempt:
-        return JsonResponse({
-            "status": "not_started",
+    from lms.djangoapps.verify_student.models import (
+        VerificationAttempt,
+    )
+
+    attempts = VerificationAttempt.objects.filter(
+        user=request.user,
+    )
+
+    visible_attempts = attempts.filter(
+        hide_status_from_user=False,
+    ).select_related("identity_review").order_by("-created_at", "-pk")
+
+    now = timezone.now()
+
+    blocked = attempts.filter(
+        Q(status__in=["created", "pending"])
+        | (
+            Q(status="approved")
+            & (
+                Q(expiration_datetime__gt=now)
+                | Q(expiration_datetime__isnull=True)
+            )
+        )
+    ).exists()
+
+    def review_details(attempt):
+        if attempt.status != "denied":
+            return {
+                "rejection_reason": None,
+                "reviewed_at": None,
+            }
+
+        review = getattr(attempt, "identity_review", None)
+
+        return {
+            "rejection_reason": (
+                review.rejection_reason if review else None
+            ),
+            "reviewed_at": (
+                review.reviewed_at if review else None
+            ),
+        }
+
+    requests = [
+        {
+            "attempt_id": attempt.pk,
+            "status": attempt.status,
+            "created_at": attempt.created_at,
+            "expiration_datetime": attempt.expiration_datetime,
+            **review_details(attempt),
+        }
+        for attempt in visible_attempts[:50]
+    ]
+
+    latest = visible_attempts.first()
+
+    result = {
+        "status": "not_started",
+        "can_create": not blocked,
+        "requests": requests,
+    }
+
+    if latest:
+        result.update({
+            "attempt_id": latest.pk,
+            "status": latest.status,
+            "verified_name": (
+                latest.name
+                if latest.status == "approved"
+                else None
+            ),
+            "expiration_datetime": latest.expiration_datetime,
+            **review_details(latest),
         })
 
-    return JsonResponse({
-        "attempt_id": attempt.pk,
-        "status": attempt.status,
-        "verified_name": (
-            attempt.name
-            if attempt.status == "approved"
-            else None
-        ),
-        "expiration_datetime": (
-            attempt.expiration_datetime
-        ),
-    })
+    return JsonResponse(result)
+

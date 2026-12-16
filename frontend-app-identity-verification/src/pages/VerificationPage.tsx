@@ -4,13 +4,16 @@ import {
 } from 'react';
 
 import StatusCard from '../components/StatusCard';
+import VerificationRequestList from '../components/VerificationRequestList';
 import StepIndicator from '../components/StepIndicator';
 import DocumentUpload from '../components/DocumentUpload';
 import DocumentPreview from '../components/DocumentPreview';
 import CameraCapture from '../components/CameraCapture';
 import QRResult from '../components/QRResult';
+import DocumentInformation from '../components/DocumentInformation';
 
 import useCurrentTime from '../hooks/useCurrentTime';
+import useDocumentScan from '../hooks/useDocumentScan';
 
 import {
   getStatus,
@@ -25,11 +28,13 @@ import type {
 
 import '../styles/verification.css';
 import '../styles/documents.css';
+import '../styles/requests.css';
 
 export default function VerificationPage() {
   const currentTime = useCurrentTime();
 
   const [step, setStep] = useState(0);
+  const [formOpen, setFormOpen] = useState(false);
 
   const [frontImage, setFrontImage] =
     useState<File | null>(null);
@@ -82,16 +87,66 @@ export default function VerificationPage() {
     };
   }, []);
 
+  const [scanRetry, setScanRetry] = useState(0);
+
+  const frontScan = useDocumentScan(
+    frontImage,
+    scanRetry,
+  );
+
+  const backScan = useDocumentScan(
+    backImage,
+    scanRetry,
+  );
+
+  const scanLoading =
+    frontScan.loading || backScan.loading;
+
+  const extractedDocument =
+    frontScan.document ?? backScan.document;
+
+  const scanError =
+    frontScan.error ||
+    backScan.error ||
+    (
+      frontImage &&
+      backImage &&
+      !scanLoading &&
+      !extractedDocument
+        ? 'Không tìm thấy QR hợp lệ trên hai mặt Căn cước.'
+        : ''
+    );
+
   function updateFrontImage(file: File | null) {
     setFrontImage(file);
     setDocumentData(null);
+    setFaceImage(null);
+    setConsent(false);
     setError('');
   }
 
   function updateBackImage(file: File | null) {
     setBackImage(file);
     setDocumentData(null);
+    setFaceImage(null);
+    setConsent(false);
     setError('');
+  }
+
+  function closeRequest() {
+    if (busy) {
+      return;
+    }
+
+    setCameraOpen(false);
+    setFrontImage(null);
+    setBackImage(null);
+    setFaceImage(null);
+    setDocumentData(null);
+    setConsent(false);
+    setError('');
+    setStep(0);
+    setFormOpen(false);
   }
 
   function goBack() {
@@ -100,6 +155,7 @@ export default function VerificationPage() {
     }
 
     setCameraOpen(false);
+    setConsent(false);
     setError('');
 
     setStep(previous =>
@@ -111,7 +167,9 @@ export default function VerificationPage() {
     if (
       !frontImage ||
       !backImage ||
-      !consent ||
+      !extractedDocument ||
+      scanLoading ||
+      scanError ||
       busy
     ) {
       return;
@@ -119,6 +177,8 @@ export default function VerificationPage() {
 
     setBusy(true);
     setError('');
+    setDocumentData(null);
+    setConsent(false);
 
     try {
       const result = await scanDocuments(
@@ -128,7 +188,7 @@ export default function VerificationPage() {
 
       if (!result.qr_decoded || !result.document) {
         throw new Error(
-          'Không thể đọc thông tin QR từ giấy tờ.',
+          'Không thể xác nhận thông tin hai mặt Căn cước.',
         );
       }
 
@@ -138,7 +198,7 @@ export default function VerificationPage() {
       setError(
         err instanceof Error
           ? err.message
-          : 'Không thể đọc mã QR.',
+          : 'Không thể kiểm tra giấy tờ.',
       );
     } finally {
       setBusy(false);
@@ -167,10 +227,24 @@ export default function VerificationPage() {
         faceImage,
       });
 
-      setStatus({
+      setStatus(previous => ({
+        ...previous,
         attempt_id: result.attempt_id,
         status: result.status,
-      });
+        can_create: false,
+        requests: [
+          {
+            attempt_id: result.attempt_id,
+            status: result.status,
+            created_at: new Date().toISOString(),
+          },
+          ...(previous?.requests ?? []).filter(
+            request => request.attempt_id !== result.attempt_id,
+          ),
+        ],
+      }));
+
+      setFormOpen(false);
 
       setCameraOpen(false);
       setFrontImage(null);
@@ -239,11 +313,14 @@ export default function VerificationPage() {
       )
     );
 
-  const canStart =
+  const legacyCanStart =
     !!status &&
     !pending &&
     !approved &&
     !unknownExpiration;
+
+  const canStart =
+    status?.can_create ?? legacyCanStart;
 
   return (
     <main className="idv-page">
@@ -298,11 +375,40 @@ export default function VerificationPage() {
           </section>
         )}
 
-        {canStart && step < 3 && (
+        {status && !formOpen && (
+          <VerificationRequestList
+            requests={status.requests ?? []}
+            canCreate={canStart}
+            busy={busy}
+            onRefresh={refreshStatus}
+            onCreate={() => {
+              if (canStart && !busy) {
+                setStep(0);
+                setError('');
+                setFormOpen(true);
+              }
+            }}
+          />
+        )}
+
+        {formOpen && canStart && step < 3 && (
           <section
             className="idv-card"
             aria-busy={busy}
           >
+            <div className="idv-request-form-header">
+              <h2>Yêu cầu xác thực mới</h2>
+
+              <button
+                type="button"
+                className="idv-button idv-button-secondary"
+                disabled={busy}
+                onClick={closeRequest}
+              >
+                Hủy yêu cầu
+              </button>
+            </div>
+
             <StepIndicator step={step} />
 
             {step === 0 && (
@@ -312,6 +418,12 @@ export default function VerificationPage() {
                 <p className="idv-muted">
                   Vui lòng tải cả hai mặt Căn cước.
                   Ảnh cần rõ nét và đầy đủ thông tin.
+                </p>
+
+                <p className="idv-scan-notice">
+                  Hệ thống tự động đọc mã QR trên ảnh
+                  Căn cước để trích xuất thông tin
+                  xác minh danh tính.
                 </p>
 
                 <div className="idv-document-upload-grid">
@@ -356,6 +468,23 @@ export default function VerificationPage() {
 
                 </div>
 
+                <DocumentInformation
+                  document={extractedDocument}
+                  loading={scanLoading}
+                  error={scanError}
+                />
+
+                {scanError && (
+                  <button
+                    type="button"
+                    className="idv-button idv-button-secondary"
+                    disabled={scanLoading || busy}
+                    onClick={() => setScanRetry(value => value + 1)}
+                  >
+                    Đọc lại thông tin
+                  </button>
+                )}
+
                 <aside className="idv-document-help">
                   <strong>Lưu ý khi tải ảnh</strong>
 
@@ -367,22 +496,7 @@ export default function VerificationPage() {
                   </ul>
                 </aside>
 
-                <label className="idv-consent">
-                  <input
-                    type="checkbox"
-                    checked={consent}
-                    disabled={busy}
-                    onChange={event =>
-                      setConsent(event.target.checked)
-                    }
-                  />
-
-                  <span>
-                    Tôi đã đọc thông báo xử lý dữ liệu
-                    và đồng ý cung cấp hình ảnh để
-                    xác thực danh tính.
-                  </span>
-                </label>
+                
 
                 <div className="idv-actions">
                   <button
@@ -391,14 +505,18 @@ export default function VerificationPage() {
                     disabled={
                       !frontImage ||
                       !backImage ||
-                      !consent ||
+                      !extractedDocument ||
+                      !!scanError ||
+                      scanLoading ||
                       busy
                     }
                     onClick={scan}
                   >
-                    {busy
-                      ? 'Đang đọc mã QR...'
-                      : 'Tiếp tục chụp khuôn mặt'}
+                    {scanLoading
+                      ? 'Đang đọc thông tin...'
+                      : busy
+                        ? 'Đang kiểm tra giấy tờ...'
+                        : 'Tiếp tục chụp khuôn mặt'}
                   </button>
                 </div>
               </>
@@ -485,10 +603,11 @@ export default function VerificationPage() {
                     disabled={!faceImage || cameraOpen}
                     onClick={() => {
                       setCameraOpen(false);
+                      setConsent(false);
                       setStep(2);
                     }}
                   >
-                    Kiểm tra hồ sơ
+                    Xác thực
                   </button>
                 </div>
               </>
@@ -500,7 +619,7 @@ export default function VerificationPage() {
               faceImage &&
               documentData && (
                 <>
-                  <h2>Kiểm tra hồ sơ</h2>
+                  <h2>Xác nhận và gửi</h2>
 
                   <p className="idv-muted">
                     Kiểm tra lại ba hình ảnh và thông tin
@@ -531,6 +650,26 @@ export default function VerificationPage() {
                   </div>
 
                   <QRResult document={documentData} />
+
+                  <div className="idv-confirmation">
+                    <label className="idv-consent">
+                      <input
+                        type="checkbox"
+                        checked={consent}
+                        disabled={busy}
+                        onChange={event =>
+                          setConsent(event.target.checked)
+                        }
+                      />
+
+                      <span>
+                        Tôi xác nhận thông tin trên là đúng
+                        và đồng ý cho đơn vị vận hành thu thập,
+                        xử lý ảnh Căn cước và ảnh chân dung
+                        nhằm mục đích xác minh danh tính.
+                      </span>
+                    </label>
+                  </div>
 
                   <aside className="idv-document-help">
                     <strong>Bảo mật hồ sơ</strong>
@@ -569,7 +708,7 @@ export default function VerificationPage() {
           </section>
         )}
 
-        {pending && (
+        {pending && formOpen && (
           <section className="idv-card idv-completed">
             <StepIndicator step={3} />
 
@@ -606,7 +745,7 @@ export default function VerificationPage() {
           </section>
         )}
 
-        {approved && (
+        {approved && formOpen && (
           <section className="idv-card idv-completed">
             <div
               className="idv-completed-icon"

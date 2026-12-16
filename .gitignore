@@ -273,3 +273,8 @@ compose.override.yaml
 reports/
 artifacts/
 .hatch/
+
+# Local development exclusions
+*.backup
+*.before-*
+.npmrc

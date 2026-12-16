@@ -1,459 +1,130 @@
 # Identity Verification
 
-Ứng dụng mở rộng chức năng xác thực danh tính cho nền tảng Open edX.
+Django App Plugin và Open edX MFE mở rộng chức năng xác thực danh tính người học. Hồ sơ được lưu trong model chuẩn Open edX, ảnh được lưu riêng tư, nhân viên xét duyệt qua Academic Management.
 
-## 1. Architecture
+> Trạng thái: development, chưa nghiệm thu production. Chỉ sử dụng dữ liệu giả lập. Mốc tài liệu: 17/12/2026.
 
-Multi-repo + Feature Monorepo + OEP-65 + NPM Workspaces + Django App Plugin + Centralized Tutor Plugin + Bind Mount + API Contract + CI/CD.
+## Chức năng
 
-## 2. Project Structure
+- Tải ảnh mặt trước/mặt sau giấy tờ, đọc QR, chụp ảnh khuôn mặt bằng camera, xác nhận đồng ý trước khi gửi.
+- Gửi hồ sơ thật bằng POST có CSRF và session LMS; xem trạng thái, lịch sử, lý do từ chối và gửi lại khi đủ điều kiện.
+- Nhân viên có quyền xét duyệt xem ba ảnh, phê duyệt hoặc từ chối; lý do từ chối bắt buộc, tối đa 1.000 ký tự. Không tự xét duyệt hồ sơ của mình.
+- QR chỉ trích xuất dữ liệu, không chứng minh giấy tờ thật hay danh tính. Đối chiếu khuôn mặt hiện là thủ công, không phải sinh trắc học tự động.
+- Nút Chi tiết dạng modal và các cải tiến UI mới nhất cần kiểm thử lại trên trình duyệt.
 
-```text
-identity-verification/
-├── apps/
-│   └── frontend-app-idv-management/
-├── services/
-│   └── identity-backend/
-├── packages/
-├── contracts/
-│   └── openapi.yaml
-├── scripts/
-│   └── verify.sh
-├── .github/
-│   └── workflows/
-├── .gitignore
-├── .editorconfig
-├── .nvmrc
-├── eslint.config.mjs
-├── extension.yaml
-├── install.sh
-├── package.json
-├── package-lock.json
-└── README.md
-```
+## Công nghệ và cấu trúc
 
-- `apps/`: Các ứng dụng frontend theo kiến trúc Open edX.
-- `services/`: Các Django App Plugin xử lý nghiệp vụ backend.
-- `packages/`: Các package JavaScript dùng chung nếu cần.
-- `contracts/`: API Contract giữa frontend và backend.
-- `scripts/`: Công cụ kiểm tra và hỗ trợ phát triển.
-- `extension.yaml`: Thông tin đăng ký chức năng.
-- `install.sh`: Điểm khởi đầu cài đặt và cập nhật.
-
-## 3. Technology Stack
-
-| Component | Technology |
-|---|---|
-| Platform | Open edX |
-| Deployment | Tutor 22.0.5 |
-| Frontend Architecture | OEP-65 |
-| Frontend Framework | frontend-base |
-| Frontend | React, TypeScript |
-| UI Components | Open edX Paragon |
-| Package Manager | NPM Workspaces |
-| Backend | Django App Plugin |
-| API | Django REST Framework |
-| API Contract | OpenAPI |
-| Development | Bind Mount |
-| Production | Docker Image |
-| Configuration | Centralized Tutor Plugin |
-| Tutor Installation | pipx |
-| ESLint | node:24-bookworm |
-| CI/CD | GitHub Actions |
-
-## 4. Source Code Location
-
-Toàn bộ mã nguồn phát triển Open edX được quản lý tại:
+Môi trường mục tiêu: Tutor 22.0.5, tutor-mfe 22.1.2, Indigo 22.1.0, Open edX Frontend Base 1.0.1, React 18, TypeScript, ESLint, Python/Django, MySQL, Pillow/OpenCV, boto3, Docker Node 24. Tận dụng OEP-65 và plugin hooks; không sửa core Open edX.
 
 ```text
 ~/src/openedx/
-├── tutor-platform/
-├── frontend-site/
 ├── identity-verification/
-└── other-extensions/
+│   ├── extension.yaml
+│   ├── frontend-app-identity-verification/
+│   │   └── src/  # app, API, components, hooks, pages, styles, types
+│   ├── openedx-identity-verification/
+│   │   ├── pyproject.toml
+│   │   └── identity_verification/
+│   │       ├── models.py, migrations/
+│   │       ├── views.py, urls.py, services.py
+│   │       ├── review.py, review_api.py, review_detail_api.py
+│   │       ├── review_views.py, evidence_views.py
+│   │       └── evidence.py, storage/
+│   └── preview/  # Webpack, Shell, scripts/node.sh, sync-shell.sh
+├── academic-management/
+└── tutor-platform/plugins/platform_config.py
 ```
 
-Mỗi chức năng được quản lý trong một repository độc lập.
+Package frontend: `@organization/identity-verification`; export `identityVerificationApp`; route `/verify-identity/`. Backend: `identity_verification`, entry point `lms.djangoapp`. Preview service `identity-verification`, port nội bộ 5173.
 
-Không sao chép mã nguồn nghiệp vụ trực tiếp vào mã nguồn lõi Open edX hoặc thư mục môi trường do Tutor sinh ra.
+## Kiến trúc và dữ liệu
 
-## 5. Clone Repository
+Browser → HTTPS receiver → Tutor Caddy → MFE/Preview và LMS → MySQL + Private Storage. Academic Management chỉ gọi API IDV, không sở hữu dữ liệu xác thực. API tùy chỉnh chỉ dùng GET/POST để phù hợp receiver chặn PUT/PATCH/DELETE.
 
-```bash
-mkdir -p "$HOME/src/openedx"
-
-git clone \
-  https://github.com/HuuThoCSE/academycusc-identity-verification.git \
-  "$HOME/src/openedx/identity-verification"
-
-cd "$HOME/src/openedx/identity-verification"
-```
-
-Nếu mã nguồn đã tồn tại trên máy, sử dụng thư mục hiện có thay vì clone lại.
-
-## 6. Frontend Development
-
-### 6.1. Frontend Application
-
-Mã nguồn frontend được đặt tại:
-
-```text
-apps/frontend-app-idv-management/
-```
-
-Tên package và cấu trúc ứng dụng phải tương thích với Open edX frontend-base và OEP-65.
-
-Frontend được tích hợp vào frontend-site thông qua cơ chế đăng ký ứng dụng của Tutor MFE.
-
-### 6.2. Bind Mount vs. Symbolic Link
-
-Sử dụng Bind Mount để đưa mã nguồn frontend vào môi trường phát triển Open edX.
-
-Không sử dụng symbolic link (`ln -s`) làm cơ chế tích hợp mã nguồn mặc định.
-
-Node.js có thể phân giải symbolic link về đường dẫn thực, dẫn đến lỗi tìm kiếm dependencies trong NPM Workspaces và hoisted node_modules.
-
-| Method | Usage |
+| Bảng | Vai trò |
 |---|---|
-| Tutor Bind Mount | Recommended |
-| Linux Bind Mount | Supported |
-| Docker Bind Mount | Supported |
-| Symbolic Link | Not recommended |
-| Copy Source Code | Not recommended for development |
-| Docker Image | Production |
+| `verify_student_verificationattempt` | Model gốc, trạng thái và thời hạn xác thực |
+| `identity_verification_review` | One-to-one với attempt; reviewer, reviewed_at, review_notes, rejection_reason |
 
-NPM Workspaces có thể tự tạo symbolic link nội bộ khi cài dependencies. Không cần can thiệp vào các liên kết do NPM quản lý.
+Trạng thái: `created` → `pending` → `approved` hoặc `denied`. Hồ sơ đang xử lý hoặc còn hiệu lực chặn yêu cầu mới theo logic Backend. Không thay đổi schema bảng gốc. Migration `identity_verification.0001_initial` đã được áp dụng trên môi trường thử nghiệm.
 
-### 6.3. Tutor-managed Bind Mount
+Ảnh: `evidence/v1/attempts/<attempt_id>/front.jpg`, `back.jpg`, `face.jpg`. Không cần bảng file riêng. Local root `/openedx/data/identity-verification` ánh xạ vào `$(tutor config printroot)/data/lms/identity-verification`. Thư mục 0700, file 0600; không dùng public media. Local ghi/đọc/xóa đã kiểm thử. Có backend S3 và dual; RustFS/S3 chưa nghiệm thu tương thích, kể cả conditional write. SHA256 kiểm tra ghi/đọc không đồng nghĩa có kiểm toán toàn vẹn lâu dài.
 
-Đây là phương pháp ưu tiên khi phát triển bằng Tutor.
+## Chuẩn bị và development
 
-Yêu cầu: ứng dụng phải được đăng ký trước trong cấu hình frontend apps thông qua Tutor Plugin trung tâm.
+Yêu cầu Ubuntu/Linux, Docker Compose, Tutor và plugin MFE/Indigo cài qua pipx; source hai repo và platform plugin tại `~/src/openedx/`. Dùng source local nếu có. Cài dependencies từ từng package theo lockfile (`npm ci` nếu lockfile phù hợp, nếu chưa có dùng `npm install`). Không dùng npm audit fix --force.
 
-```bash
-echo "===== MOUNT FRONTEND APPLICATION ====="
-
-tutor mounts add \
-  "$HOME/src/openedx/identity-verification/apps/frontend-app-idv-management"
-
-echo "===== CHECK MOUNTS ====="
-
-tutor mounts list
-```
-
-Tutor quản lý việc đưa source vào môi trường build và development tương ứng.
-
-Không mount toàn bộ repository nghiệp vụ thay cho thư mục frontend application.
-
-### 6.4. Manual Bind Mount
-
-Chỉ sử dụng khi phát triển trực tiếp với frontend-site trên Linux và không sử dụng Tutor-managed mount cho cùng thư mục đích.
-
-```bash
-SOURCE_DIR="$HOME/src/openedx/identity-verification/apps/frontend-app-idv-management"
-
-TARGET_DIR="$HOME/src/openedx/frontend-site/packages/frontend-app-idv-management"
-
-echo "===== CREATE MOUNT TARGET ====="
-
-mkdir -p "$TARGET_DIR"
-
-echo "===== BIND MOUNT FRONTEND ====="
-
-sudo mount --bind "$SOURCE_DIR" "$TARGET_DIR"
-
-echo "===== CHECK MOUNT ====="
-
-mountpoint "$TARGET_DIR"
-```
-
-Sau khi mount:
-
-```text
-frontend-site/
-└── packages/
-    └── frontend-app-idv-management/
-```
-
-Thư mục trên trỏ đến cùng mã nguồn vật lý với:
-
-```text
-identity-verification/
-└── apps/
-    └── frontend-app-idv-management/
-```
-
-Không cần sao chép source khi chỉnh sửa.
-
-Lưu ý:
-
-- Không mount chồng lên thư mục đang chứa mã nguồn cần sử dụng.
-- Bind Mount thủ công không tự tồn tại sau khi khởi động lại máy nếu chưa cấu hình cơ chế mount lâu dài.
-- Bind Mount không thay thế việc đăng ký ứng dụng trong frontend-site.
-- Frontend-site phải sử dụng đúng workspace và dependency configuration.
-
-### 6.5. Remove Manual Bind Mount
-
-```bash
-sudo umount \
-  "$HOME/src/openedx/frontend-site/packages/frontend-app-idv-management"
-```
-
-Việc unmount không xóa mã nguồn gốc.
-
-### 6.6. Remove Tutor-managed Mount
-
-```bash
-tutor mounts remove \
-  "$HOME/src/openedx/identity-verification/apps/frontend-app-idv-management"
-```
-
-## 7. NPM Workspaces
-
-NPM Workspaces được quản lý tại thư mục gốc của repository.
-
-Ví dụ `package.json`:
-
-```json
-{
-  "name": "identity-verification",
-  "version": "0.1.0",
-  "private": true,
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ]
-}
-```
-
-Quy định:
-
-- Quản lý package-lock.json của workspace tại root.
-- Không đưa node_modules lên GitHub.
-- Không chia sẻ node_modules trực tiếp giữa Monorepo nghiệp vụ và frontend-site.
-- frontend-site quản lý dependencies riêng khi tích hợp và build ứng dụng.
-- Các package nội bộ phải được cung cấp đầy đủ khi tích hợp ứng dụng vào frontend-site.
-
-## 8. ESLint
-
-Chạy ESLint bằng Docker để không phụ thuộc Node.js cài đặt trực tiếp trên máy chủ.
-
-```bash
+```sh
 cd "$HOME/src/openedx/identity-verification"
+echo "===== CHECK FRONTEND ====="
+./preview/scripts/node.sh npm --prefix ../frontend-app-identity-verification run typecheck
+./preview/scripts/node.sh npm --prefix ../frontend-app-identity-verification run lint
 
-docker run --rm \
-  --user "$(id -u):$(id -g)" \
-  -e HOME=/tmp \
-  -v "$PWD:/workspace" \
-  -w /workspace \
-  node:24-bookworm \
-  sh -c 'npm ci && npm run lint'
+echo "===== BUILD PACKAGE ONLY ====="
+./preview/scripts/node.sh npm --prefix ../frontend-app-identity-verification run build
+
+echo "===== CHECK BACKEND ====="
+tutor local exec lms ./manage.py lms check
+tutor local exec lms ./manage.py lms showmigrations identity_verification
 ```
 
-Yêu cầu root package.json có khai báo script `lint` và package-lock.json đã được đồng bộ.
+Backend cần được cài vào image Open edX qua cơ chế Tutor/mount hiện có; lần đầu hoặc đổi Python dependencies cần build image và áp dụng migration. Bind mount source đang dùng `/mnt/openedx-identity-verification`. Sửa Python thông thường chỉ cần restart LMS. Preview dùng Webpack HMR, không cần full build MFE. Đồng bộ Shell bằng `preview/scripts/sync-shell.sh` sau khi kiểm tra script và cấu hình Tutor hiện hành.
 
-Phiên bản Node.js sử dụng cho production build phải tương thích với phiên bản frontend-base và Tutor MFE đang sử dụng.
+## Cấu hình Tutor
 
-## 9. Backend Development
+Nguồn cấu hình duy nhất cho ứng dụng: `~/src/openedx/tutor-platform/plugins/platform_config.py`. Không chỉnh file sinh ra. Plugin phải đăng ký backend/package, Compose preview và route Caddy tương ứng; các mount và package production cần được chuẩn bị khi tái triển khai.
 
-Backend được phát triển dưới dạng Django App Plugin.
+```sh
+echo "===== INSTALL PLATFORM PLUGIN ====="
+cp "$HOME/src/openedx/tutor-platform/plugins/platform_config.py" "$(tutor plugins printroot)/platform_config.py"
+tutor plugins enable platform_config
 
-```text
-services/
-└── identity-backend/
-    ├── identity_verification/
-    └── pyproject.toml
+echo "===== CONFIGURE INTERNAL DEVELOPMENT ====="
+tutor config save --set PLATFORM_PREVIEW_ENABLED=true \
+  --set PLATFORM_PREVIEW_SOURCE_ROOT="$HOME/src/openedx" \
+  --set PLATFORM_PREVIEW_UID="$(id -u)" \
+  --set PLATFORM_PREVIEW_GID="$(id -g)" \
+  --set PLATFORM_IDV_STORAGE_MODE=local \
+  --set PLATFORM_IDV_SUBMISSION_ENABLED=false
+
+echo "===== APPLY MIGRATION ====="
+tutor local exec lms ./manage.py lms migrate identity_verification
+
+echo "===== START PREVIEW ====="
+tutor local start -d identity-verification
+tutor local restart lms
 ```
 
-Quy định:
+Các lệnh trên giả định LMS/image, dependencies, mount và Caddy đã được thiết lập; không phải bootstrap server hoàn chỉnh. Validate/reload Caddy khi route thay đổi. Chỉ bật `PLATFORM_IDV_SUBMISSION_ENABLED=true` sau kiểm thử recovery, quyền và storage; restart LMS sau config save. Mock replacement phải được bỏ khỏi Webpack khi kiểm thử thật. Không công khai dev server. MFE production cần package phát hành/build và cấu hình build-time/runtime đúng, đặc biệt LMS/auth endpoints.
 
-- Sử dụng Django App Plugin và Python package entry points.
-- Tích hợp vào LMS hoặc CMS theo nhu cầu nghiệp vụ.
-- Không xây dựng Django project độc lập nếu không cần thiết.
-- Không thay đổi trực tiếp mã nguồn lõi Open edX.
-- Ưu tiên sử dụng model và API có sẵn.
-- Không thay đổi sâu cấu trúc các bảng database hiện có.
-- Không tự tạo bảng trùng chức năng với Open edX.
+Storage config: `PLATFORM_IDV_STORAGE_LOCAL_ROOT`, `PLATFORM_IDV_STORAGE_MAX_FILE_SIZE` (5242880), `PLATFORM_IDV_STORAGE_S3_ENDPOINT`, `..._BUCKET`, `..._REGION`, `..._ACCESS_KEY`, `..._SECRET_KEY` (cùng prefix `PLATFORM_IDV_STORAGE_S3`). Không đưa secrets vào source/README.
 
-Trong development, sử dụng Bind Mount kết hợp editable installation (`pip install -e`) trong môi trường Python của container tương ứng.
+## API Contract
 
-Trong production, backend package được cài đặt vào Open edX Docker Image thông qua Tutor Plugin.
+Prefix `/identity-verification/api/v1/`. Lấy LMS URL từ `getSiteConfig().lmsBaseUrl`. Session cookies, CSRF cho POST, no-store; kiểm tra quyền ở server.
 
-## 10. Tutor Integration
-
-Tất cả cấu hình triển khai được quản lý tập trung tại:
-
-```text
-~/src/openedx/tutor-platform/
-```
-
-Tutor Plugin trung tâm chịu trách nhiệm:
-
-- Đăng ký frontend application.
-- Cài đặt Django App Plugin.
-- Quản lý Bind Mount.
-- Quản lý build-time và runtime configuration.
-- Quản lý Caddy và URL routing.
-- Quản lý domain và authentication endpoints.
-- Build và triển khai Docker Images.
-
-Không chỉnh sửa trực tiếp các file do Tutor sinh ra.
-
-### Extension Metadata
-
-File `extension.yaml`:
-
-```yaml
-schema_version: 1
-
-name: identity-verification
-version: "0.1.0"
-
-compatibility:
-  tutor: "22.0.5"
-
-frontend:
-  name: frontend-app-idv-management
-  source: apps/frontend-app-idv-management
-
-backend:
-  name: openedx-identity-verification
-  source: services/identity-backend
-  targets:
-    - lms
-```
-
-Manifest này được sử dụng bởi trình cài đặt mở rộng của dự án, không phải cấu hình mặc định của Tutor.
-
-## 11. API Contract
-
-API Contract được quản lý tại:
-
-```text
-contracts/openapi.yaml
-```
-
-Quy định:
-
-- Frontend và backend giao tiếp thông qua API.
-- Không truy cập trực tiếp database từ frontend.
-- Không ghi cứng domain trong mã nguồn.
-- Sử dụng authentication và authorization của Open edX.
-- Sử dụng GET để truy vấn.
-- Sử dụng POST cho các hành động nghiệp vụ tương thích với giới hạn HTTP method của receiver.
-- Kiểm tra CSRF đối với các request thay đổi dữ liệu.
-
-Không tự động chuyển đổi HTTP method của các API Open edX có sẵn.
-
-## 12. Build-time and Runtime Configuration
-
-Trước khi build và triển khai frontend, kiểm tra:
-
-- LMS Base URL.
-- Login URL.
-- Logout URL.
-- Authentication endpoints.
-- API Base URL.
-- OAuth configuration.
-- Public path.
-- Cookie configuration.
-- CSRF configuration.
-- CORS configuration.
-- Redirect URLs.
-
-Không ghi cứng domain hoặc secrets trong frontend source.
-
-Cấu hình build-time và runtime phải tương thích với cùng môi trường triển khai.
-
-## 13. Installation
-
-Sau khi Tutor Plugin trung tâm và trình cài đặt extension đã được thiết lập:
-
-```bash
-cd "$HOME/src/openedx/identity-verification"
-
-sh install.sh
-```
-
-Quy trình mục tiêu:
-
-1. Kiểm tra môi trường.
-2. Đọc extension.yaml.
-3. Đăng ký frontend và backend.
-4. Nạp cấu hình Tutor.
-5. Build Docker Images cần thiết.
-6. Cập nhật dịch vụ.
-7. Kiểm tra kết quả.
-
-## 14. Update
-
-```bash
-cd "$HOME/src/openedx/identity-verification"
-
-echo "===== UPDATE SOURCE ====="
-
-git pull
-
-echo "===== INSTALL EXTENSION ====="
-
-sh install.sh
-```
-
-## 15. Development vs. Production
-
-| Component | Development | Production |
+| Method | Endpoint | Mục đích |
 |---|---|---|
-| Frontend | Bind Mount | MFE Docker Image |
-| Backend | Editable Install | Open edX Docker Image |
-| Source Code | Local Repository | Packaged Application |
-| Configuration | Tutor Plugin | Tutor Plugin |
-| Runtime | Tutor Dev | Tutor Local |
-| Dependencies | Development Workspace | Image Dependencies |
-| CI/CD | Testing | Build and Deploy |
+| GET | `health/` | Health |
+| GET | `csrf/` | Token CSRF |
+| POST | `scan/` | FormData ảnh đơn (`image`, `mode=single`) hoặc cặp `front_image`, `back_image` |
+| POST | `submit/` | `front_image`, `back_image`, `face_image`, `consent=yes` |
+| GET | `status/` | Hồ sơ của chính người học, can_create, requests, rejection_reason |
+| GET | `reviews/?status=pending&search=&page=1` | Queue nhân viên, summary, pagination |
+| GET | `reviews/<id>/` | Chi tiết xét duyệt |
+| POST | `reviews/<id>/` | decision=approve/deny, confirmed=yes, verified_name, rejection_reason |
+| GET | `review/<id>/evidence/<kind>/` | Ảnh riêng tư front/back/face, giới hạn quyền và trạng thái pending |
 
-Không phụ thuộc vào host source Bind Mount khi chạy production.
+Django fallback: `/identity-verification/review/<id>/`. Review chính nằm trong Giáo vụ. Không gửi ảnh hoặc reviewer nội bộ trong status người học. Lịch sử hiện giới hạn 50 hồ sơ hiển thị; reviewed_at hiện chủ yếu trả cho hồ sơ denied.
 
-## 16. Security
+## Kiểm thử, vận hành và bảo mật
 
-Không đưa các thông tin sau lên GitHub:
+```sh
+echo "===== LOGS ====="
+tutor local logs --tail 50 identity-verification
+tutor local logs --tail 50 lms
+```
 
-- Database production.
-- Dữ liệu xác thực danh tính.
-- Ảnh CCCD và ảnh chân dung.
-- Access tokens.
-- OAuth secrets.
-- RustFS credentials.
-- SMTP credentials.
-- Private keys.
-- File cấu hình chứa secrets.
+Kiểm thử sinh viên giả lập → gửi → kiểm tra pending và đủ ba ảnh → staff xét duyệt → kiểm tra lý do hoặc hiệu lực → sinh viên làm mới và xem chi tiết. Kiểm thử 401/403, tự xét duyệt, truy cập hồ sơ người khác, CSRF, lý do trống, gửi trùng, storage failure và đồng thời. Lỗi Origin null ở form Django: kiểm tra Referrer-Policy same-origin và logs, không tắt CSRF. Không ghi token/ảnh/dữ liệu cá nhân vào log.
 
-Dữ liệu xác thực danh tính phải được lưu bên ngoài repository và kiểm soát quyền truy cập.
-
-## 17. Development Rules
-
-- Sử dụng Feature Monorepo.
-- Tuân thủ OEP-65 đối với frontend.
-- Sử dụng Django App Plugin đối với backend.
-- Sử dụng NPM Workspaces.
-- Ưu tiên Bind Mount thay cho symbolic link khi tích hợp source.
-- Sử dụng Tutor Plugin để quản lý cấu hình.
-- Không chỉnh sửa file do Tutor sinh ra.
-- Không sửa trực tiếp Open edX core.
-- Sử dụng tên trung tính, không phụ thuộc thương hiệu.
-- Sử dụng POSIX Shell tương thích BusyBox.
-- Đảm bảo khả năng tái triển khai trên server mới.
-
-## 18. References
-
-- [Open edX OEP-65](https://docs.openedx.org/projects/openedx-proposals/en/latest/architectural-decisions/oep-0065/decisions/0002-frontend-apps.html)
-- [Open edX Frontend Template Application](https://github.com/openedx/frontend-template-application)
-- [Open edX Frontend Template Site](https://github.com/openedx/frontend-template-site)
-- [Tutor MFE](https://github.com/overhangio/tutor-mfe)
-- [Tutor Development](https://docs.tutor.edly.io/dev.html)
-- [Tutor Plugins](https://docs.tutor.edly.io/plugins/)
-
-## 19. Project Status
-
-Under development.
-
-The centralized installation workflow must be completed and verified before production deployment.
+Còn cần nghiệm thu: recovery khi crash/mất DB sau lưu ảnh, phân biệt nguồn hồ sơ native, quyền staff, phê duyệt, bảo mật dependencies (audit còn high/critical), chứng chỉ TLS tin cậy, retention/xóa ảnh và backup/restore đồng bộ MySQL + private storage. Thông báo kết quả tự động và CI/CD production chưa xác nhận. Không dùng dữ liệu cá nhân thật trước khi hoàn thành các điều kiện này.

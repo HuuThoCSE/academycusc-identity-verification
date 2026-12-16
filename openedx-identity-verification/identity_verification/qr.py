@@ -213,4 +213,7 @@ def parse_document_qr(payload):
         "name": full_name,
         "masked_personal_id": "*" * 8 + personal_id[-4:],
         "birth_date": birth_date.isoformat(),
+        "gender": gender[:30],
+        "address": address[:500],
+        "issued_date": issued_date.isoformat(),
     }

@@ -48,6 +48,9 @@ def review_page(request, attempt_id):
                 verified_name=request.POST.get(
                     "verified_name"
                 ),
+                rejection_reason=request.POST.get(
+                    "rejection_reason", ""
+                ),
             )
 
             message = "Đã xử lý yêu cầu xác thực."
@@ -56,13 +59,20 @@ def review_page(request, attempt_id):
             error = str(exc)
             response_status = 400
 
-    return render(
+    response = render(
         request,
         "identity_verification/review_three_images.html",
         {
             "attempt": attempt,
+            "rejection_reason": request.POST.get(
+                "rejection_reason", ""
+            ),
             "message": message,
             "error": error,
         },
         status=response_status,
     )
+
+    response["Referrer-Policy"] = "same-origin"
+
+    return response
