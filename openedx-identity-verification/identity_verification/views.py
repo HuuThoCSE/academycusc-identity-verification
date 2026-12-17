@@ -227,20 +227,18 @@ def status(request):
     ).exists()
 
     def review_details(attempt):
-        if attempt.status != "denied":
-            return {
-                "rejection_reason": None,
-                "reviewed_at": None,
-            }
-
         review = getattr(attempt, "identity_review", None)
 
         return {
             "rejection_reason": (
-                review.rejection_reason if review else None
+                review.rejection_reason
+                if review and attempt.status == "denied"
+                else None
             ),
             "reviewed_at": (
-                review.reviewed_at if review else None
+                review.reviewed_at
+                if review and attempt.status in {"approved", "denied"}
+                else None
             ),
         }
 
